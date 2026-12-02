@@ -71,6 +71,8 @@ public sealed class SdsSession : IAsyncDisposable
 
             if (!string.IsNullOrWhiteSpace(user))
                 await session.LoginAsync(user.Trim(), password, ct);
+            else
+                await session.DefaultLoginAsync(ct);
 
             return session;
         }
@@ -80,6 +82,34 @@ public sealed class SdsSession : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// No user configured. The Shared Data Server still accepts only user / pass /
+    /// help / quit before a login, even with terminal security off. An IND570
+    /// greets with "Ready for user" and refuses every read until it gets one. So
+    /// log in as the factory "admin" (no password by default), and if that one
+    /// has a password set, try "anonymous" instead.
+    /// </summary>
+    private async Task DefaultLoginAsync(CancellationToken ct)
+    {
+        string? lastReply = null;
+        foreach (var candidate in new[] { "admin", "anonymous" })
+        {
+            var reply = await CommandAsync("user " + candidate, ct);
+            if (IsAccessOk(reply))
+            {
+                DefaultUser = candidate;
+                return;
+            }
+            lastReply = reply;
+        }
+        throw new SdsException(
+            "No terminal user is set on this scale and the terminal refused the default logins " +
+            $"(admin, anonymous): {lastReply}. Enter the Terminal User / Password on the scale.");
+    }
+
+    /// <summary>The user a blank-user scale was logged in as ("admin" / "anonymous"), for logs.</summary>
+    public string? DefaultUser { get; private set; }
 
     private async Task LoginAsync(string user, string? password, CancellationToken ct)
     {
@@ -191,7 +221,10 @@ public sealed class SdsSession : IAsyncDisposable
 
     private async Task WriteLineAsync(string text, CancellationToken ct)
     {
-        var bytes = Encoding.ASCII.GetBytes(text + "\r\n");
+        // CR only. The IND570 ends a command at CR and again at LF, so CR+LF makes it
+        // answer an extra "83 Command not recognized" for the empty line. That
+        // stray reply would then be read as the answer to the next command.
+        var bytes = Encoding.ASCII.GetBytes(text + "\r");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(_timeoutMs);
         await _stream.WriteAsync(bytes, cts.Token);
@@ -217,10 +250,13 @@ public sealed class SdsSession : IAsyncDisposable
             {
                 var line = text.Substring(0, cut);
                 text = text.Substring(cut + 1);
+                // The terminal sends a ">" prompt with no line break after it. It can
+                // end up alone on a line or in front of the next reply, so drop it.
+                line = line.Trim('\0').TrimStart('>', ' ', '\t');
                 if (!string.IsNullOrWhiteSpace(line))
                 {
                     _pending.Clear().Append(text);
-                    return line.Trim('\0');
+                    return line;
                 }
                 cut = text.IndexOfAny(new[] { '\r', '\n' });
             }
@@ -239,7 +275,7 @@ public sealed class SdsSession : IAsyncDisposable
             // Polite logout; the terminal frees the session slot sooner.
             if (_client.Connected)
             {
-                var bytes = Encoding.ASCII.GetBytes("quit\r\n");
+                var bytes = Encoding.ASCII.GetBytes("quit\r");
                 using var cts = new CancellationTokenSource(250);
                 await _stream.WriteAsync(bytes, cts.Token);
             }

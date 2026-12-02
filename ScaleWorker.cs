@@ -973,7 +973,7 @@ public class ScaleWorker : BackgroundService
 
         _log.LogInformation("Shared Data session open for scale '{ScaleId}' at {Ip}:{Port}{User} — reading {Fields}. Greeting: {Greeting}",
             scale.ScaleId, scale.IpAddress, scale.Port,
-            string.IsNullOrWhiteSpace(scale.SdsUsername) ? " (no login)" : $" as '{scale.SdsUsername}'",
+            string.IsNullOrWhiteSpace(scale.SdsUsername) ? $" as default user '{session.DefaultUser}'" : $" as '{scale.SdsUsername}'",
             string.Join(' ', plan.Fields), session.Greeting ?? "(none)");
 
         while (!ct.IsCancellationRequested)

@@ -80,7 +80,9 @@ every poll interval. Replies are `00R<seq>~value~value~`; `99…` is a failure.
 - Field names come from `sdsFields` in the brand definition
   (device-definitions), so they can be corrected without a new build. Instance
   `01` is scale 1. Use `wt0201` etc. for a second platform.
-- Leave the user blank for a terminal with security turned off.
+- With the user left blank, the service logs in as `admin` and then tries
+  `anonymous`. The server refuses reads before any login, even with terminal
+  security off (an IND570 greets with `Ready for user` and waits).
 - The password is stored in the service's SQLite DB and is write-only: the web
   app and `/api/scales` only ever see whether one is saved. On edit, a blank
   password keeps the saved one.
