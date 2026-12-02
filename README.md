@@ -69,12 +69,12 @@ in once (`user` → `51 Enter Password`, `pass` → `12 Access OK`), holds the
 session open and sends `read wt0101 wt0103` (displayed gross weight, units)
 every poll interval. Replies are `00R<seq>~value~value~`; `99…` is a failure.
 
-- **Status:** the reference documents no motion / center-of-zero /
-  over-capacity fields, so out of the box a reading is `Ok`, or `Error` when the
-  displayed gross isn't a number (dashes when over/under range). If a
-  terminal does expose them, add `motion` / `centerOfZero` / `overCapacity` /
-  `underZero` to `sdsFields` (read as 1 = active). If the terminal rejects one,
-  the service logs it and falls back to gross/units only.
+- **Status:** each poll also reads `wx0131` Motion, `wx0132` Center of Zero,
+  `wx0133` Over Capacity and `wx0134` Under Zero (IND570 Shared Data Reference
+  p. 2-6, 1 = yes). A displayed gross that isn't a number (dashes when over or
+  under range) is `Error`. The IND700 reference doesn't list the `wx` status
+  fields. If a terminal rejects them, the service logs it and falls back to
+  gross/units only.
 - **Zero:** writes `wc0104=1` (pushbutton zero) on its own short session. The
   login needs Operator write access or above.
 - Field names come from `sdsFields` in the brand definition
