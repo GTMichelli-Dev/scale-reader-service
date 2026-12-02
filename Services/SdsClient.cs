@@ -342,7 +342,9 @@ public static class SdsReading
 
     public static (int Weight, bool Motion, bool Ok, string Status) Interpret(Plan plan, string[] values)
     {
-        string V(int i) => i >= 0 && i < values.Length ? values[i].Trim() : "";
+        // Trim spaces only: a status flag can arrive as a raw control byte (0x01),
+        // which Trim() would keep but a wider trim must not drop.
+        string V(int i) => i >= 0 && i < values.Length ? values[i].Trim(' ', '\t') : "";
         bool On(int i) => IsTrue(V(i));
 
         // The displayed gross is a string (S13). A terminal that is over capacity,
@@ -362,8 +364,19 @@ public static class SdsReading
         return (weight, false, true, "Ok");
     }
 
-    /// <summary>Shared-data booleans come back as "1"/"0" (sometimes "T"/"F").</summary>
-    private static bool IsTrue(string v) =>
-        v == "1" || v.Equals("T", StringComparison.OrdinalIgnoreCase)
-                 || v.Equals("true", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Status flags come back as text "1"/"0" (sometimes "T"/"F"), but the IND570
+    /// can send them as a byte: a number ("0", "1", "2"…) or the raw byte itself
+    /// (0x01). Any non-zero value means the flag is on.
+    /// </summary>
+    public static bool IsTrue(string v)
+    {
+        v = v.Trim(' ', '\t');
+        if (v.Length == 0) return false;
+        if (v.Equals("T", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
+        if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return n != 0;
+        // A raw byte: one control character, 0x00 = off, anything else = on.
+        return v.Length == 1 && v[0] < 0x20 && v[0] != '\0';
+    }
 }
